@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Manan Saini — Holographic Sphere WebGL Core</title>
+<style>
+  :root {
+    --glow-cyan: #5ceeff;
+    --glow-violet: #c084fc;
+    --glow-sapphire: #5b8cff;
+    --glass-rim: rgba(216, 247, 255, 0.45);
+    --halo-opacity: 0.72;
+  }
+
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    touch-action: none;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: transparent;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+
+  .stage {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    perspective: 1100px;
+  }
+
+  /* Volumetric CSS atmospheric halo orbiting behind WebGL canvas */
+  .halo {
+    position: absolute;
+    width: 78vmin;
+    height: 78vmin;
+    border-radius: 50%;
+    background:
+      radial-gradient(circle at 32% 30%, rgba(92, 238, 255, 0.34), transparent 55%),
+      radial-gradient(circle at 68% 72%, rgba(192, 132, 252, 0.30), transparent 58%),
+      radial-gradient(circle at 50% 50%, rgba(91, 140, 255, 0.16), transparent 72%);
+    filter: blur(22px);
+    opacity: var(--halo-opacity);
+    animation: breathe 6.4s ease-in-out infinite;
+    pointer-events: none;
+  }
+
+  /* Precision iridescent CSS glass orbital ring */
+  .ring {
+    position: absolute;
+    width: 82vmin;
+    height: 82vmin;
+    border-radius: 50%;
+    border: 1px solid rgba(216, 247, 255, 0.22);
+    box-shadow:
+      0 0 28px rgba(92, 238, 255, 0.18),
+      inset 0 0 18px rgba(192, 132, 252, 0.16);
+    transform: rotateX(68deg) rotateZ(0deg);
+    animation: orbitA 14s linear infinite;
+    pointer-events: none;
+  }
+
+  .ring.secondary {
+    width: 90vmin;
+    height: 90vmin;
+    border-color: rgba(192, 132, 252, 0.18);
+    transform: rotateX(74deg) rotateY(32deg) rotateZ(0deg);
+    animation: orbitB 19s linear infinite reverse;
+  }
+
+  canvas#glCanvas {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    display: block;
+    z-index: 2;
+  }
+
+  /* Fallback glass orb if WebGL context is unavailable */
+  .fallback-orb {
+    display: none;
+    width: 68vmin;
+    height: 68vmin;
+    border-radius: 50%;
+    background:
+      radial-gradient(circle at 30% 25%, rgba(255,255,255,0.85), rgba(92,238,255,0.38) 28%, rgba(91,140,255,0.32) 56%, rgba(192,132,252,0.28) 78%, rgba(4,7,17,0.92) 100%);
+    box-shadow:
+      0 0 55px rgba(92, 238, 255, 0.48),
+      inset 0 0 38px rgba(255, 255, 255, 0.35),
+      inset -18px -22px 46px rgba(192, 132, 252, 0.55);
+    border: 1.5px solid var(--glass-rim);
+    animation: breathe 5s ease-in-out infinite;
+  }
+
+  @keyframes breathe {
+    0%, 100% { transform: scale(0.96); }
+    50% { transform: scale(1.04); }
+  }
+
+  @keyframes orbitA {
+    from { transform: rotateX(68deg) rotateZ(0deg); }
+    to { transform: rotateX(68deg) rotateZ(360deg); }
+  }
+
+  @keyframes orbitB {
+    from { transform: rotateX(74deg) rotateY(28deg) rotateZ(0deg); }
+    to { transform: rotateX(74deg) rotateY(28deg) rotateZ(360deg); }
+  }
+</style>
+</head>
+<body>
+  <div class="stage" id="stage">
+    <div class="halo" id="halo"></div>
+    <div class="ring"></div>
+    <div class="ring secondary"></div>
+    <canvas id="glCanvas"></canvas>
+    <div class="fallback-orb" id="fallbackOrb"></div>
+  </div>
+
+<script>
+(function() {
+  const canvas = document.getElementById('glCanvas');
+  const fallbackOrb = document.getElementById('fallbackOrb');
+  const gl = canvas.getContext('webgl', { alpha: true, antialias: true, premultipliedAlpha: false });
+
+  const state = {
+    tiltX: 0,
+    tiltY: 0,
+    targetTiltX: 0,
+    targetTiltY: 0,
+    touchX: 0,
+    touchY: 0,
+    touchForce: 0,
+    rippleTime: 10.0,
+    spinX: 0,
+    spinY: 0,
+    velX: 0,
+    velY: 0,
+    energy: 0.25,
+    glow: 0.92,
+    preset: 0, // 0: Prismatic, 1: Quantum, 2: Chrome, 3: Solar
+    dragging: false,
+    lastPx: 0,
+    lastPy: 0
+  };
+
+  window.MananSphere = {
+    setState: function(patch) {
+      if (!patch) return;
+      if (typeof patch.tiltX === 'number') state.targetTiltX = patch.tiltX;
+      if (typeof patch.tiltY === 'number') state.targetTiltY = patch.tiltY;
+      if (typeof patch.energy === 'number') state.energy = patch.energy;
+      if (typeof patch.glow === 'number') {
+        state.glow = patch.glow;
+        document.documentElement.style.setProperty('--halo-opacity', String(0.35 + patch.glow * 0.55));
+      }
+      if (typeof patch.preset === 'number') state.preset = patch.preset;
+    },
+    pulse: function() {
+      state.rippleTime = 0.0;
+      state.touchForce = 1.0;
+      state.velX += 2.2;
+    }
+  };
+
+  if (!gl) {
+    canvas.style.display = 'none';
+    fallbackOrb.style.display = 'block';
+    return;
+  }
+
+  const vsSource = `
+    attribute vec2 aPos;
+    varying vec2 vUv;
+    void main() {
+      vUv = aPos * 0.5 + 0.5;
+      gl_Position = vec4(aPos, 0.0, 1.0);
+    }
+  `;
+
+  const fsSource = `
+    precision highp float;
+    varying vec2 vUv;
+
+    uniform vec2 uRes;
+    uniform float uTime;
+    uniform vec2 uTilt;
+    uniform vec2 uSpin;
+    uniform vec2 uTouch;
+    uniform float uTouchForce;
+    uniform float uRipple;
+    uniform float uEnergy;
+    uniform float uGlow;
+    uniform float uPreset;
+
+    mat2 rot(float a) {
+      float s = sin(a), c = cos(a);
+      return mat2(c, -s, s, c);
+    }
+
+    // Thin-film iridescent palette cosine ramp
+    vec3 palette(float t) {
+      if (uPreset < 0.5) {
+        // Prismatic Liquid (Cyan / Sapphire / Violet / Pearl)
+        return 0.55 + 0.45 * cos(6.28318 * (t + vec3(0.52, 0.68, 0.88)));
+      } else if (uPreset < 1.5) {
+        // Quantum Plasma (Mint / Electric Cyan / Indigo)
+        return 0.52 + 0.48 * cos(6.28318 * (t + vec3(0.36, 0.56, 0.78)));
+      } else if (uPreset < 2.5) {
+        // Obsidian Liquid Chrome (Silver / Ice Blue / Faint Violet)
+        float m = 0.55 + 0.45 * sin(6.28318 * t);
+        return mix(vec3(0.52, 0.64, 0.84), vec3(0.96, 0.99, 1.0), m);
+      } else {
+        // Solar Aurora (Gold / Coral / Violet / Ice)
+        return 0.56 + 0.44 * cos(6.28318 * (t + vec3(0.05, 0.22, 0.58)));
+      }
+    }
+
+    // Smooth 3D domain-warped liquid plasma field
+    float plasma(vec3 p, float t) {
+      vec3 q = p;
+      q.xy *= rot(t * 0.22);
+      q.yz *= rot(t * 0.17);
+      float f = 0.0;
+      f += sin(q.x * 3.1 + sin(q.y * 2.4 + t * 1.15)) * 0.48;
+      f += sin(q.y * 3.7 + cos(q.z * 2.8 - t * 0.95)) * 0.36;
+      f += cos(q.z * 4.2 + sin(q.x * 3.3 + t * 1.35)) * 0.28;
+      // Fingertip fluid wave interference
+      float dTouch = length(p.xy - uTouch * 0.8);
+      float wave = sin(dTouch * 14.0 - uRipple * 10.5) * exp(-dTouch * 2.2) * exp(-uRipple * 1.25);
+      return f + wave * 0.85 * uTouchForce;
+    }
+
+    float mapSphere(vec3 p, float t) {
+      float disp = plasma(p, t) * (0.048 + 0.042 * uEnergy + 0.032 * uTouchForce);
+      return length(p) - (0.76 + disp);
+    }
+
+    vec3 calcNormal(vec3 p, float t) {
+      vec2 e = vec2(0.004, 0.0);
+      return normalize(vec3(
+        mapSphere(p + e.xyy, t) - mapSphere(p - e.xyy, t),
+        mapSphere(p + e.yxy, t) - mapSphere(p - e.yxy, t),
+        mapSphere(p + e.yyx, t) - mapSphere(p - e.yyx, t)
+      ));
+    }
+
+    void main() {
+      vec2 uv = (gl_FragCoord.xy - 0.5 * uRes.xy) / min(uRes.x, uRes.y);
+      vec3 ro = vec3(0.0, 0.0, 2.35);
+      vec3 rd = normalize(vec3(uv, -1.65));
+
+      float t = uTime * (1.0 + uEnergy * 0.9);
+      float dist = 0.0;
+      float hit = 0.0;
+      vec3 p = ro;
+
+      for (int i = 0; i < 42; i++) {
+        p = ro + rd * dist;
+        vec3 rp = p;
+        rp.xz *= rot(uSpin.x + uTilt.x * 0.85 + uTime * 0.24);
+        rp.yz *= rot(uSpin.y - uTilt.y * 0.72 + sin(uTime * 0.35) * 0.14);
+        float d = mapSphere(rp, t);
+        if (d < 0.003) {
+          hit = 1.0;
+          break;
+        }
+        dist += d * 0.82;
+        if (dist > 4.2) break;
+      }
+
+      vec3 col = vec3(0.0);
+      float alpha = 0.0;
+
+      // Ambient holographic rim aura around the sphere
+      float rUv = length(uv);
+      float aura = exp(-max(rUv - 0.44, 0.0) * 5.2) * (0.38 + 0.28 * uEnergy) * uGlow;
+      vec3 auraCol = palette(rUv * 0.7 - uTime * 0.12 + uTilt.x * 0.2);
+      col += auraCol * aura;
+      alpha = max(alpha, clamp(aura * 0.9, 0.0, 1.0));
+
+      if (hit > 0.5) {
+        vec3 rp = p;
+        rp.xz *= rot(uSpin.x + uTilt.x * 0.85 + uTime * 0.24);
+        rp.yz *= rot(uSpin.y - uTilt.y * 0.72 + sin(uTime * 0.35) * 0.14);
+        vec3 n = calcNormal(rp, t);
+        vec3 v = normalize(ro - p);
+
+        // Dual dynamic lights following device tilt & fingertip
+        vec3 l1 = normalize(vec3(-0.7 + uTilt.x * 1.15, 0.85 - uTilt.y * 1.1, 1.1));
+        vec3 l2 = normalize(vec3(0.9 - uTilt.x * 0.65, -0.75 + uTilt.y * 0.6, 0.65));
+
+        float ndv = max(dot(n, -rd), 0.0);
+        float fresnel = pow(1.0 - ndv, 3.0);
+        float diff1 = max(dot(n, l1), 0.0);
+        float diff2 = max(dot(n, l2), 0.0);
+        float spec1 = pow(max(dot(reflect(-l1, n), v), 0.0), 42.0);
+        float spec2 = pow(max(dot(reflect(-l2, n), v), 0.0), 22.0);
+
+        float flow = plasma(rp * 1.45, t * 1.15);
+        vec3 irid = palette(fresnel * 0.95 + flow * 0.38 + uTime * 0.08);
+
+        // Internal luminous core refraction
+        float innerGlow = pow(ndv, 1.4) * (0.45 + 0.55 * abs(sin(flow * 2.8)));
+        vec3 coreCol = mix(vec3(0.03, 0.07, 0.18), irid, 0.68 + 0.25 * innerGlow);
+
+        // Chromatic specular dispersion
+        vec3 dispSpec = vec3(
+          pow(max(dot(reflect(-l1, n + vec3(0.015, 0.0, 0.0)), v), 0.0), 48.0),
+          spec1,
+          pow(max(dot(reflect(-l1, n - vec3(0.015, 0.0, 0.0)), v), 0.0), 48.0)
+        );
+
+        col = coreCol * (0.55 + diff1 * 0.65 + diff2 * 0.35);
+        col += irid * fresnel * (1.25 + 0.45 * uEnergy) * uGlow;
+        col += dispSpec * (1.15 * uGlow);
+        col += palette(0.75 + uTime * 0.05) * spec2 * 0.55 * uGlow;
+
+        // Touch shockwave ring sheen
+        float swDist = abs(length(uv - uTouch * 0.52) - uRipple * 0.68);
+        float sw = smoothstep(0.045, 0.0, swDist) * exp(-uRipple * 1.65) * uTouchForce;
+        col += vec3(0.88, 0.98, 1.0) * sw * 1.15;
+
+        alpha = max(alpha, 0.92 + fresnel * 0.08);
+      }
+
+      // Soft tone mapping for silky highlights
+      col = col / (1.0 + col * 0.42);
+      gl_FragColor = vec4(col, clamp(alpha, 0.0, 1.0));
+    }
+  `;
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      console.error(gl.getShaderInfoLog(s));
+      return null;
+    }
+    return s;
+  }
+
+  const vs = compile(gl.VERTEX_SHADER, vsSource);
+  const fs = compile(gl.FRAGMENT_SHADER, fsSource);
+  if (!vs || !fs) {
+    canvas.style.display = 'none';
+    fallbackOrb.style.display = 'block';
+    return;
+  }
+
+  const prog = gl.createProgram();
+  gl.attachShader(prog, vs);
+  gl.attachShader(prog, fs);
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, 'aPos');
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+  const uRes = gl.getUniformLocation(prog, 'uRes');
+  const uTime = gl.getUniformLocation(prog, 'uTime');
+  const uTilt = gl.getUniformLocation(prog, 'uTilt');
+  const uSpin = gl.getUniformLocation(prog, 'uSpin');
+  const uTouch = gl.getUniformLocation(prog, 'uTouch');
+  const uTouchForce = gl.getUniformLocation(prog, 'uTouchForce');
+  const uRipple = gl.getUniformLocation(prog, 'uRipple');
+  const uEnergy = gl.getUniformLocation(prog, 'uEnergy');
+  const uGlow = gl.getUniformLocation(prog, 'uGlow');
+  const uPreset = gl.getUniformLocation(prog, 'uPreset');
+
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.max(1, Math.floor(canvas.clientWidth * dpr));
+    canvas.height = Math.max(1, Math.floor(canvas.clientHeight * dpr));
+    gl.viewport(0, 0, canvas.width, canvas.height);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function pointerToNorm(e) {
+    const rect = canvas.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+    const y = -(((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1);
+    return [x, y];
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    const [nx, ny] = pointerToNorm(e);
+    state.dragging = true;
+    state.lastPx = e.clientX;
+    state.lastPy = e.clientY;
+    state.touchX = nx;
+    state.touchY = ny;
+    state.touchForce = 1.0;
+    state.rippleTime = 0.0;
+    canvas.setPointerCapture(e.pointerId);
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!state.dragging) return;
+    const [nx, ny] = pointerToNorm(e);
+    const dx = (e.clientX - state.lastPx) / Math.max(1, canvas.clientWidth);
+    const dy = (e.clientY - state.lastPy) / Math.max(1, canvas.clientHeight);
+    state.lastPx = e.clientX;
+    state.lastPy = e.clientY;
+    state.spinX += dx * 4.5;
+    state.spinY += dy * 3.8;
+    state.velX = dx * 22.0;
+    state.velY = dy * 18.0;
+    state.touchX = nx;
+    state.touchY = ny;
+    state.touchForce = 1.0;
+  });
+
+  function endDrag() { state.dragging = false; }
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
+
+  let prev = performance.now();
+  let elapsed = 0;
+
+  function render(now) {
+    const dt = Math.min((now - prev) / 1000, 0.05);
+    prev = now;
+    elapsed += dt;
+
+    state.tiltX += (state.targetTiltX - state.tiltX) * 0.12;
+    state.tiltY += (state.targetTiltY - state.tiltY) * 0.12;
+    state.rippleTime += dt;
+
+    if (!state.dragging) {
+      state.spinX += state.velX * dt;
+      state.spinY += state.velY * dt;
+      state.velX *= 0.93;
+      state.velY *= 0.93;
+      state.touchForce *= 0.965;
+    }
+
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+
+    gl.uniform2f(uRes, canvas.width, canvas.height);
+    gl.uniform1f(uTime, elapsed);
+    gl.uniform2f(uTilt, state.tiltX, state.tiltY);
+    gl.uniform2f(uSpin, state.spinX, state.spinY);
+    gl.uniform2f(uTouch, state.touchX, state.touchY);
+    gl.uniform1f(uTouchForce, state.touchForce);
+    gl.uniform1f(uRipple, state.rippleTime);
+    gl.uniform1f(uEnergy, state.energy);
+    gl.uniform1f(uGlow, state.glow);
+    gl.uniform1f(uPreset, state.preset);
+
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    requestAnimationFrame(render);
+  }
+  requestAnimationFrame(render);
+})();
+</script>
+</body>
+</html>

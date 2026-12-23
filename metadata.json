@@ -1,0 +1,6 @@
+{
+  "name": "Manan Saini",
+  "description": "Liquid glass 3D AI assistant featuring a glowing holographic sphere, fluid touch physics, motion-reactive lighting, and cloud-synced multimodal chat.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

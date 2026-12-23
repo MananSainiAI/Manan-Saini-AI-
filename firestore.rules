@@ -1,0 +1,260 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidMode(mode) {
+      return mode is string && mode in ['ULTIMATE', 'DEEP_THINK', 'FLASH'];
+    }
+
+    function isValidPersona(persona) {
+      return persona is string && persona in ['GENERAL', 'CODER', 'WRITER', 'COACH', 'ANALYST', 'STRATEGIST'];
+    }
+
+    function isValidCategory(category) {
+      return category is string && category in ['Coding', 'Writing', 'Strategy', 'Study', 'Creative', 'Custom'];
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidUserPreferences(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 80)) &&
+        isValidMode(data.selectedMode) &&
+        isValidPersona(data.selectedPersona) &&
+        (!('customInstruction' in data) || (data.customInstruction is string && data.customInstruction.size() <= 2000)) &&
+        data.motionPhysicsEnabled is bool &&
+        data.hapticsEnabled is bool &&
+        data.lightingIntensity is number &&
+        data.lightingIntensity >= 0.2 &&
+        data.lightingIntensity <= 1.0 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidConversation(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.preview is string && data.preview.size() <= 220 &&
+        isValidMode(data.mode) &&
+        isValidPersona(data.persona) &&
+        data.pinned is bool &&
+        data.messageCount is int && data.messageCount >= 0 && data.messageCount <= 10000 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidChatMessage(data, userId, conversationId) {
+      return data.userId is string && data.userId == userId &&
+        data.conversationId is string && data.conversationId == conversationId &&
+        data.role is string && data.role in ['user', 'model'] &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 32000 &&
+        isValidMode(data.mode) &&
+        data.hasImage is bool &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidSavedPrompt(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+        data.body is string && data.body.size() >= 1 && data.body.size() <= 4000 &&
+        isValidCategory(data.category) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        incoming().keys().hasAll([
+          'userId',
+          'selectedMode',
+          'selectedPersona',
+          'motionPhysicsEnabled',
+          'hapticsEnabled',
+          'lightingIntensity',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId',
+          'displayName',
+          'selectedMode',
+          'selectedPersona',
+          'customInstruction',
+          'motionPhysicsEnabled',
+          'hapticsEnabled',
+          'lightingIntensity',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidUserPreferences(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserPreferences(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'selectedMode',
+          'selectedPersona',
+          'customInstruction',
+          'motionPhysicsEnabled',
+          'hapticsEnabled',
+          'lightingIntensity',
+          'updatedAt'
+        ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /conversations/{conversationId} {
+        allow get: if isOwner(userId) && isValidId(conversationId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(conversationId) &&
+          incoming().keys().hasAll([
+            'userId',
+            'title',
+            'preview',
+            'mode',
+            'persona',
+            'pinned',
+            'messageCount',
+            'createdAt',
+            'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId',
+            'title',
+            'preview',
+            'mode',
+            'persona',
+            'pinned',
+            'messageCount',
+            'createdAt',
+            'updatedAt'
+          ]) &&
+          isValidConversation(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(conversationId) &&
+          isValidConversation(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title',
+            'preview',
+            'mode',
+            'persona',
+            'pinned',
+            'messageCount',
+            'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(conversationId);
+
+        match /messages/{messageId} {
+          allow get: if isOwner(userId) && isValidId(conversationId) && isValidId(messageId);
+          allow list: if isOwner(userId) && isValidId(conversationId);
+
+          allow create: if isOwner(userId) &&
+            isValidId(conversationId) &&
+            isValidId(messageId) &&
+            incoming().keys().hasAll([
+              'userId',
+              'conversationId',
+              'role',
+              'text',
+              'mode',
+              'hasImage',
+              'createdAt'
+            ]) &&
+            incoming().keys().hasOnly([
+              'userId',
+              'conversationId',
+              'role',
+              'text',
+              'mode',
+              'hasImage',
+              'createdAt'
+            ]) &&
+            isValidChatMessage(incoming(), userId, conversationId) &&
+            exists(/databases/$(database)/documents/users/$(userId)/conversations/$(conversationId));
+
+          allow update: if false;
+
+          allow delete: if isOwner(userId) && isValidId(conversationId) && isValidId(messageId);
+        }
+      }
+
+      match /savedPrompts/{promptId} {
+        allow get: if isOwner(userId) && isValidId(promptId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(promptId) &&
+          incoming().keys().hasAll([
+            'userId',
+            'title',
+            'body',
+            'category',
+            'createdAt',
+            'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId',
+            'title',
+            'body',
+            'category',
+            'createdAt',
+            'updatedAt'
+          ]) &&
+          isValidSavedPrompt(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(promptId) &&
+          isValidSavedPrompt(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title',
+            'body',
+            'category',
+            'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(promptId);
+      }
+    }
+  }
+}

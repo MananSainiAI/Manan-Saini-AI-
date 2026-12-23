@@ -1,0 +1,230 @@
+{
+  "entities": {
+    "UserPreferences": {
+      "title": "User Preferences",
+      "description": "Per-user AI model preferences, persona selection, custom instructions, and liquid glass physics settings.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID owning this profile document."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Optional user display name."
+        },
+        "selectedMode": {
+          "type": "string",
+          "enum": ["ULTIMATE", "DEEP_THINK", "FLASH"],
+          "description": "Selected Gemini reasoning mode."
+        },
+        "selectedPersona": {
+          "type": "string",
+          "enum": ["GENERAL", "CODER", "WRITER", "COACH", "ANALYST", "STRATEGIST"],
+          "description": "Selected assistant persona preset."
+        },
+        "customInstruction": {
+          "type": "string",
+          "description": "Optional custom system instructions appended to assistant prompt."
+        },
+        "motionPhysicsEnabled": {
+          "type": "boolean",
+          "description": "Whether device motion sensors drive 3D sphere and specular glass lighting."
+        },
+        "hapticsEnabled": {
+          "type": "boolean",
+          "description": "Whether touch gestures trigger tactile feedback."
+        },
+        "lightingIntensity": {
+          "type": "number",
+          "description": "Specular glass glow intensity between 0.2 and 1.0."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "selectedMode",
+        "selectedPersona",
+        "motionPhysicsEnabled",
+        "hapticsEnabled",
+        "lightingIntensity",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Conversation": {
+      "title": "Conversation Thread",
+      "description": "Metadata for an AI conversation thread belonging to a user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID owning this conversation."
+        },
+        "title": {
+          "type": "string",
+          "description": "Short display title of the conversation."
+        },
+        "preview": {
+          "type": "string",
+          "description": "Short snippet of the latest message."
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["ULTIMATE", "DEEP_THINK", "FLASH"],
+          "description": "Model mode used for this thread."
+        },
+        "persona": {
+          "type": "string",
+          "enum": ["GENERAL", "CODER", "WRITER", "COACH", "ANALYST", "STRATEGIST"],
+          "description": "Assistant persona used for this thread."
+        },
+        "pinned": {
+          "type": "boolean",
+          "description": "Whether the thread is pinned to the top of history."
+        },
+        "messageCount": {
+          "type": "integer",
+          "description": "Count of persisted messages in this conversation."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "preview",
+        "mode",
+        "persona",
+        "pinned",
+        "messageCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "Chat Message",
+      "description": "Individual user or model turn within a conversation.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID owning this message."
+        },
+        "conversationId": {
+          "type": "string",
+          "description": "Parent conversation document ID."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "model"],
+          "description": "Author role of the message."
+        },
+        "text": {
+          "type": "string",
+          "description": "Message body text in markdown."
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["ULTIMATE", "DEEP_THINK", "FLASH"],
+          "description": "Reasoning mode used when generating or sending this turn."
+        },
+        "hasImage": {
+          "type": "boolean",
+          "description": "Whether an image attachment accompanied the user prompt."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "conversationId",
+        "role",
+        "text",
+        "mode",
+        "hasImage",
+        "createdAt"
+      ]
+    },
+    "SavedPrompt": {
+      "title": "Saved Prompt Template",
+      "description": "User-authored reusable prompt card in the Prompt Studio.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID owning this prompt template."
+        },
+        "title": {
+          "type": "string",
+          "description": "Short label for the saved prompt."
+        },
+        "body": {
+          "type": "string",
+          "description": "Prompt text sent to the assistant."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Coding", "Writing", "Strategy", "Study", "Creative", "Custom"],
+          "description": "Category tag for filtering prompt templates."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "body",
+        "category",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPreferences" },
+      "description": "Authenticated user's AI and liquid glass physics preferences."
+    },
+    "/users/{userId}/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "User's private AI conversation threads."
+    },
+    "/users/{userId}/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Individual messages inside a user's conversation thread."
+    },
+    "/users/{userId}/savedPrompts/{promptId}": {
+      "schema": { "$ref": "#/entities/SavedPrompt" },
+      "description": "User's custom saved prompt templates."
+    }
+  }
+}

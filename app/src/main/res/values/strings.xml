@@ -1,0 +1,31 @@
+<resources>
+    <string name="app_name">Manan Saini</string>
+    <string name="brand_subtitle">Liquid Intelligence</string>
+    <string name="auth_headline">Think beyond the screen.</string>
+    <string name="auth_body">A tactile AI companion wrapped in liquid glass, fluid touch physics, and cloud-synced memory.</string>
+    <string name="sign_in_google">Continue with Google</string>
+    <string name="nav_chat">Chat</string>
+    <string name="nav_studio">Studio</string>
+    <string name="nav_history">History</string>
+    <string name="nav_core">Core</string>
+    <string name="nav_jarvis">Jarvis</string>
+    <string name="composer_placeholder">Ask Manan Saini anything...</string>
+    <string name="empty_chat_title">What shall we explore?</string>
+    <string name="empty_chat_subtitle">Touch the sphere, tilt your device, or send a thought below.</string>
+    <string name="cd_holographic_sphere">Interactive 3D holographic sphere</string>
+    <string name="cd_arc_reactor">Interactive Jarvis Arc Reactor voice core</string>
+    <string name="cd_auto_speak">Toggle automatic voice replies</string>
+    <string name="cd_attach_image">Attach image from gallery</string>
+    <string name="cd_voice_input">Voice input</string>
+    <string name="cd_send_message">Send message</string>
+    <string name="cd_stop_generation">Stop generation</string>
+    <string name="cd_new_chat">Start new chat</string>
+    <string name="cd_copy_message">Copy response</string>
+    <string name="cd_share_message">Share response</string>
+    <string name="cd_regenerate">Regenerate response</string>
+    <string name="cd_remove_image">Remove attached image</string>
+    <string name="cd_pin_conversation">Pin or unpin conversation</string>
+    <string name="cd_delete_conversation">Delete conversation</string>
+    <string name="cd_rename_conversation">Rename conversation</string>
+    <string name="cd_user_avatar">User profile avatar</string>
+</resources>
